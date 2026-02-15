@@ -1,6 +1,7 @@
 [variables]
 main_domain = "${domain}"
 secret_key = "${password:30}"
+admin_password = "${password:16}"
 postgres_password = "${password:30}"
 redis_password = "${password:30}"
 mapbox_api_key = ""
@@ -12,11 +13,13 @@ host = "${main_domain}"
 
 [config.env]
 SECRET_KEY = "${secret_key}"
+ADMIN_PASSWORD = "${admin_password}"
 MAPBOX_API_KEY = "${mapbox_api_key}"
 POSTGRES_DB = "superset"
 POSTGRES_USER = "superset"
 POSTGRES_PASSWORD = "${postgres_password}"
 REDIS_PASSWORD = "${redis_password}"
+SUPERSET_LOAD_EXAMPLES = ""
 
 [[config.mounts]]
 filePath = "./superset/superset_config.py"
@@ -28,27 +31,49 @@ For more configuration options, see:
 
 import os
 
+from flask_caching.backends.filesystemcache import FileSystemCache
+
 SECRET_KEY = os.getenv("SECRET_KEY")
 MAPBOX_API_KEY = os.getenv("MAPBOX_API_KEY", "")
 
-CACHE_CONFIG = {
-  "CACHE_TYPE": "RedisCache",
-  "CACHE_DEFAULT_TIMEOUT": 300,
-  "CACHE_KEY_PREFIX": "superset_",
-  "CACHE_REDIS_HOST": "redis",
-  "CACHE_REDIS_PORT": 6379,
-  "CACHE_REDIS_DB": 1,
-  "CACHE_REDIS_URL": f"redis://:{os.getenv('REDIS_PASSWORD')}@{os.getenv('REDIS_HOST')}:6379/1",
-}
+POSTGRES_USER = os.getenv("POSTGRES_USER", "superset")
+POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD", "superset")
+POSTGRES_HOST = "superset_postgres"
+POSTGRES_PORT = "5432"
+POSTGRES_DB = os.getenv("POSTGRES_DB", "superset")
 
+SQLALCHEMY_DATABASE_URI = (
+    f"postgresql+psycopg2://{POSTGRES_USER}:{POSTGRES_PASSWORD}"
+    f"@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}"
+)
+
+REDIS_HOST = "superset_redis"
+REDIS_PORT = "6379"
+REDIS_PASSWORD = os.getenv("REDIS_PASSWORD", "")
+REDIS_URL = f"redis://:{REDIS_PASSWORD}@{REDIS_HOST}:{REDIS_PORT}"
+
+RESULTS_BACKEND = FileSystemCache("/app/superset_home/sqllab")
+
+CACHE_CONFIG = {
+    "CACHE_TYPE": "RedisCache",
+    "CACHE_DEFAULT_TIMEOUT": 300,
+    "CACHE_KEY_PREFIX": "superset_",
+    "CACHE_REDIS_URL": f"{REDIS_URL}/1",
+}
+DATA_CACHE_CONFIG = {**CACHE_CONFIG, "CACHE_KEY_PREFIX": "superset_data_"}
 FILTER_STATE_CACHE_CONFIG = {**CACHE_CONFIG, "CACHE_KEY_PREFIX": "superset_filter_"}
 EXPLORE_FORM_DATA_CACHE_CONFIG = {**CACHE_CONFIG, "CACHE_KEY_PREFIX": "superset_explore_form_"}
 
-SQLALCHEMY_TRACK_MODIFICATIONS = True
-SQLALCHEMY_DATABASE_URI = f"postgresql+psycopg2://{os.getenv('POSTGRES_USER')}:{os.getenv('POSTGRES_PASSWORD')}@{os.getenv('POSTGRES_HOST')}:5432/{os.getenv('POSTGRES_DB')}"
+class CeleryConfig:
+    broker_url = f"{REDIS_URL}/0"
+    imports = ("superset.sql_lab", "superset.tasks.scheduler")
+    result_backend = f"{REDIS_URL}/1"
+    worker_prefetch_multiplier = 1
+    task_acks_late = False
 
-# Uncomment if you want to load example data (using "superset load_examples") at the
-# same location as your metadata postgresql instance. Otherwise, the default sqlite
-# will be used, which will not persist in volume when restarting superset by default.
-#SQLALCHEMY_EXAMPLES_URI = SQLALCHEMY_DATABASE_URI 
+CELERY_CONFIG = CeleryConfig
+
+# Uncomment to store example data in PostgreSQL instead of the default DuckDB.
+# This is useful if you set SUPERSET_LOAD_EXAMPLES=yes and want examples to persist.
+#SQLALCHEMY_EXAMPLES_URI = SQLALCHEMY_DATABASE_URI
 """

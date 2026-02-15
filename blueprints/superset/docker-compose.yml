@@ -1,15 +1,18 @@
-# This is an UNOFFICIAL production docker image build for Superset:
-# - https://github.com/amancevice/docker-superset
+# Official Apache Superset docker image:
+# - https://hub.docker.com/r/apache/superset
 #
 #
-# ## SETUP INSTRUCTIONS
+# ## SETUP
 #
-# After deploying this image, you will need to run one of the two
-# commands below in a terminal within the superset container:
-#      $ superset-demo     # Initialise database + load demo charts/datasets
-#      $ superset-init     # Initialise database only
+# Initialisation is handled automatically by the `superset_init` service,
+# which runs DB migrations, creates an admin user, and sets up default
+# roles/permissions before the main Superset container starts.
 #
-# You will be prompted to enter the credentials for the admin user.
+# Default admin credentials:  admin / admin
+# Change the ADMIN_PASSWORD environment variable to set a different password.
+#
+# To also load demo charts and datasets, set:
+#   SUPERSET_LOAD_EXAMPLES=yes
 #
 #
 # ## NETWORK INSTRUCTIONS
@@ -29,30 +32,54 @@
 # Please change the service name of the second instance.
 
 services:
+  superset_init:
+    image: apache/superset:latest
+    user: root
+    depends_on:
+      superset_postgres:
+        condition: service_healthy
+      superset_redis:
+        condition: service_healthy
+    volumes:
+      - ../files/superset/superset_config.py:/app/pythonpath/superset_config.py
+    environment:
+      SECRET_KEY: ${SECRET_KEY}
+      MAPBOX_API_KEY: ${MAPBOX_API_KEY}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      SUPERSET_LOAD_EXAMPLES: ${SUPERSET_LOAD_EXAMPLES}
+    command: >
+      bash -c "
+        superset db upgrade &&
+        superset fab create-admin
+          --username admin
+          --email admin@superset.com
+          --password $${ADMIN_PASSWORD:-admin}
+          --firstname Superset
+          --lastname Admin || true &&
+        superset init &&
+        if [ \"$${SUPERSET_LOAD_EXAMPLES}\" = 'yes' ]; then superset load_examples; fi
+      "
+    healthcheck:
+      disable: true
+
   superset:
-    image: amancevice/superset
+    image: apache/superset:latest
     restart: always
     #networks:
     #  - dokploy-network
     depends_on:
-      - superset_postgres
-      - superset_redis
+      superset_init:
+        condition: service_completed_successfully
     volumes:
       # This superset_config.py can be edited in Dokploy's UI Advanced -> Volume Mount
-      - ../files/superset/superset_config.py:/etc/superset/superset_config.py
+      - ../files/superset/superset_config.py:/app/pythonpath/superset_config.py
+      - superset_home:/app/superset_home
     environment:
       SECRET_KEY: ${SECRET_KEY}
       MAPBOX_API_KEY: ${MAPBOX_API_KEY}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
-      # Ensure the hosts matches your service names below.
-      POSTGRES_HOST: superset_postgres
-      REDIS_HOST: superset_redis
 
   superset_postgres:
-    image: postgres
+    image: postgres:17
     restart: always
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -62,26 +89,27 @@ services:
       - superset_postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   superset_redis:
-    image: redis
+    image: redis:7
     restart: always
     volumes:
       - superset_redis_data:/data
     command: redis-server --requirepass ${REDIS_PASSWORD}
     healthcheck:
       test: ["CMD-SHELL", "redis-cli -a $${REDIS_PASSWORD} ping"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
 #networks:
 #  dokploy-network:
 #    external: true
 
 volumes:
+  superset_home:
   superset_postgres_data:
   superset_redis_data:
