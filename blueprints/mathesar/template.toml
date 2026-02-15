@@ -1,0 +1,39 @@
+[variables]
+main_domain = "${domain}"
+postgres_user = "mathesar"
+postgres_password = "${password:32}"
+postgres_db = "mathesar_django"
+secret_key = "${base64:64}"
+
+[config]
+[[config.domains]]
+serviceName = "mathesar"
+port = 8000
+host = "${main_domain}"
+
+[config.env]
+DOMAIN_NAME = "${main_domain}"
+POSTGRES_USER = "${postgres_user}"
+POSTGRES_PASSWORD = "${postgres_password}"
+POSTGRES_DB = "${postgres_db}"
+SECRET_KEY = "${secret_key}"
+
+[[config.mounts]]
+serviceName = "mathesar"
+volumeName = "mathesar_static"
+mountPath = "/code/static"
+
+[[config.mounts]]
+serviceName = "mathesar"
+volumeName = "mathesar_media"
+mountPath = "/code/.media"
+
+[[config.mounts]]
+serviceName = "mathesar"
+volumeName = "mathesar_secrets"
+mountPath = "/code/.secrets"
+
+[[config.mounts]]
+serviceName = "mathesar-db"
+volumeName = "mathesar_pgdata"
+mountPath = "/var/lib/postgresql/data"

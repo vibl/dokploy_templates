@@ -3789,6 +3789,25 @@
     ]
   },
   {
+    "id": "mathesar",
+    "name": "Mathesar",
+    "version": "0.9.0",
+    "description": "Mathesar is a self-hosted web application providing a spreadsheet-like interface to view, edit, query, and collaborate on PostgreSQL data directly.",
+    "logo": "logo.svg",
+    "links": {
+      "github": "https://github.com/mathesar-foundation/mathesar",
+      "website": "https://mathesar.org/",
+      "docs": "https://docs.mathesar.org/"
+    },
+    "tags": [
+      "database",
+      "spreadsheet",
+      "postgres",
+      "low-code",
+      "self-hosted"
+    ]
+  },
+  {
     "id": "mattermost",
     "name": "Mattermost",
     "version": "10.6.1",
